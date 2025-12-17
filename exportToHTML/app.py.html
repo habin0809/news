@@ -1,0 +1,182 @@
+<html>
+<head>
+<title>app.py</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<style type="text/css">
+.s0 { color: #cf8e6d;}
+.s1 { color: #bcbec4;}
+.s2 { color: #bcbec4;}
+.s3 { color: #6aab73;}
+.s4 { color: #2aacb8;}
+</style>
+</head>
+<body bgcolor="#1e1f22">
+<table CELLSPACING=0 CELLPADDING=5 COLS=1 WIDTH="100%" BGCOLOR="#606060" >
+<tr><td><center>
+<font face="Arial, Helvetica" color="#000000">
+app.py</font>
+</center></td></tr></table>
+<pre><span class="s0">import </span><span class="s1">sys</span>
+<span class="s0">import </span><span class="s1">urllib</span><span class="s2">.</span><span class="s1">request</span>
+<span class="s0">import </span><span class="s1">json</span>
+<span class="s0">import </span><span class="s1">re</span>
+<span class="s0">import </span><span class="s1">requests</span>
+<span class="s0">from </span><span class="s1">google </span><span class="s0">import </span><span class="s1">genai</span>
+<span class="s0">from </span><span class="s1">google</span><span class="s2">.</span><span class="s1">genai </span><span class="s0">import </span><span class="s1">types</span>
+<span class="s0">import </span><span class="s1">streamlit </span><span class="s0">as </span><span class="s1">st</span>
+<span class="s0">from </span><span class="s1">newspaper </span><span class="s0">import </span><span class="s1">Article</span>
+
+<span class="s1">st</span><span class="s2">.</span><span class="s1">set_page_config</span><span class="s2">(</span>
+    <span class="s1">page_title</span><span class="s2">=</span><span class="s3">&quot;뉴스 요약기&quot;</span><span class="s2">,</span>
+    <span class="s1">page_icon</span><span class="s2">=</span><span class="s3">&quot;🗞️&quot;</span><span class="s2">,</span>
+    <span class="s1">layout</span><span class="s2">=</span><span class="s3">&quot;wide&quot;</span>
+<span class="s2">)</span>
+
+<span class="s1">NAVER_CLIENT_ID </span><span class="s2">= </span><span class="s3">&quot;VGa9W1vOUaVQHvNMs7VP&quot;</span>
+<span class="s1">NAVER_CLIENT_SECRET </span><span class="s2">= </span><span class="s3">&quot;LaxdwfphJG&quot;</span>
+<span class="s1">GEMINI_API_KEY </span><span class="s2">= </span><span class="s3">&quot;AIzaSyD27BAuS7-UfBxcAVtHCU7T-bwv0jd9vKU&quot;</span>
+
+<span class="s0">try</span><span class="s2">:</span>
+    <span class="s1">client </span><span class="s2">= </span><span class="s1">genai</span><span class="s2">.</span><span class="s1">Client</span><span class="s2">(</span><span class="s1">api_key</span><span class="s2">=</span><span class="s1">GEMINI_API_KEY</span><span class="s2">)</span>
+<span class="s0">except </span><span class="s1">Exception </span><span class="s0">as </span><span class="s1">e</span><span class="s2">:</span>
+    <span class="s1">st</span><span class="s2">.</span><span class="s1">error</span><span class="s2">(</span><span class="s3">f&quot;Gemini 클라이언트 초기화 오류: </span><span class="s0">{</span><span class="s1">e</span><span class="s0">}</span><span class="s3">&quot;</span><span class="s2">)</span>
+    <span class="s1">sys</span><span class="s2">.</span><span class="s1">exit</span><span class="s2">()</span>
+
+<span class="s0">def </span><span class="s1">get_any_news_content</span><span class="s2">(</span><span class="s1">url</span><span class="s2">):</span>
+    <span class="s0">try</span><span class="s2">:</span>
+        <span class="s1">article </span><span class="s2">= </span><span class="s1">Article</span><span class="s2">(</span><span class="s1">url</span><span class="s2">, </span><span class="s1">language</span><span class="s2">=</span><span class="s3">'ko'</span><span class="s2">)</span>
+        <span class="s1">article</span><span class="s2">.</span><span class="s1">download</span><span class="s2">()</span>
+        <span class="s1">article</span><span class="s2">.</span><span class="s1">parse</span><span class="s2">()</span>
+        <span class="s0">if </span><span class="s1">len</span><span class="s2">(</span><span class="s1">article</span><span class="s2">.</span><span class="s1">text</span><span class="s2">) &lt; </span><span class="s4">50</span><span class="s2">:</span>
+            <span class="s0">return None</span>
+        <span class="s0">return </span><span class="s1">article</span><span class="s2">.</span><span class="s1">text</span>
+    <span class="s0">except </span><span class="s1">Exception</span><span class="s2">:</span>
+        <span class="s0">return None</span>
+
+<span class="s0">def </span><span class="s1">summarize_with_gemini</span><span class="s2">(</span><span class="s1">news_content</span><span class="s2">, </span><span class="s1">title</span><span class="s2">):</span>
+    <span class="s1">prompt </span><span class="s2">= (</span>
+        <span class="s3">f&quot;기사 제목: </span><span class="s0">{</span><span class="s1">title</span><span class="s0">}\n</span><span class="s3">&quot;</span>
+        <span class="s3">&quot;다음 뉴스 기사 원문을 읽고, 독자가 내용을 완벽히 이해할 수 있도록 &quot;</span>
+        <span class="s3">&quot;핵심 내용을 3~4개의 글머리 기호(bullet point)로 요약해 주세요. &quot;</span>
+        <span class="s3">&quot;말투는 '집니다/합니다' 체로 정중하게 작성해 주세요.</span><span class="s0">\n\n</span><span class="s3">&quot;</span>
+        <span class="s3">f&quot;원문:</span><span class="s0">\n{</span><span class="s1">news_content</span><span class="s0">}</span><span class="s3">&quot;</span>
+    <span class="s2">)</span>
+    <span class="s0">try</span><span class="s2">:</span>
+        <span class="s1">response </span><span class="s2">= </span><span class="s1">client</span><span class="s2">.</span><span class="s1">models</span><span class="s2">.</span><span class="s1">generate_content</span><span class="s2">(</span>
+            <span class="s1">model</span><span class="s2">=</span><span class="s3">'gemini-2.5-flash'</span><span class="s2">,</span>
+            <span class="s1">contents</span><span class="s2">=</span><span class="s1">prompt</span><span class="s2">,</span>
+            <span class="s1">config</span><span class="s2">=</span><span class="s1">types</span><span class="s2">.</span><span class="s1">GenerateContentConfig</span><span class="s2">(</span>
+                <span class="s1">safety_settings</span><span class="s2">=[</span>
+                    <span class="s1">types</span><span class="s2">.</span><span class="s1">SafetySetting</span><span class="s2">(</span>
+                        <span class="s1">category</span><span class="s2">=</span><span class="s3">&quot;HARM_CATEGORY_HATE_SPEECH&quot;</span><span class="s2">,</span>
+                        <span class="s1">threshold</span><span class="s2">=</span><span class="s3">&quot;BLOCK_NONE&quot;</span>
+                    <span class="s2">),</span>
+                    <span class="s1">types</span><span class="s2">.</span><span class="s1">SafetySetting</span><span class="s2">(</span>
+                        <span class="s1">category</span><span class="s2">=</span><span class="s3">&quot;HARM_CATEGORY_DANGEROUS_CONTENT&quot;</span><span class="s2">,</span>
+                        <span class="s1">threshold</span><span class="s2">=</span><span class="s3">&quot;BLOCK_NONE&quot;</span>
+                    <span class="s2">),</span>
+                    <span class="s1">types</span><span class="s2">.</span><span class="s1">SafetySetting</span><span class="s2">(</span>
+                        <span class="s1">category</span><span class="s2">=</span><span class="s3">&quot;HARM_CATEGORY_HARASSMENT&quot;</span><span class="s2">,</span>
+                        <span class="s1">threshold</span><span class="s2">=</span><span class="s3">&quot;BLOCK_NONE&quot;</span>
+                    <span class="s2">),</span>
+                    <span class="s1">types</span><span class="s2">.</span><span class="s1">SafetySetting</span><span class="s2">(</span>
+                        <span class="s1">category</span><span class="s2">=</span><span class="s3">&quot;HARM_CATEGORY_SEXUALLY_EXPLICIT&quot;</span><span class="s2">,</span>
+                        <span class="s1">threshold</span><span class="s2">=</span><span class="s3">&quot;BLOCK_NONE&quot;</span>
+                    <span class="s2">),</span>
+                <span class="s2">]</span>
+            <span class="s2">)</span>
+        <span class="s2">)</span>
+        <span class="s0">return </span><span class="s1">response</span><span class="s2">.</span><span class="s1">text</span><span class="s2">.</span><span class="s1">strip</span><span class="s2">()</span>
+    <span class="s0">except </span><span class="s1">Exception </span><span class="s0">as </span><span class="s1">e</span><span class="s2">:</span>
+        <span class="s0">return </span><span class="s3">f&quot;요약 실패 (Error: </span><span class="s0">{</span><span class="s1">e</span><span class="s0">}</span><span class="s3">)&quot;</span>
+
+<span class="s1">st</span><span class="s2">.</span><span class="s1">title</span><span class="s2">(</span><span class="s3">&quot;🗞️ AI 뉴스 요약&quot;</span><span class="s2">)</span>
+<span class="s1">st</span><span class="s2">.</span><span class="s1">markdown</span><span class="s2">(</span><span class="s3">&quot;---&quot;</span><span class="s2">)</span>
+
+<span class="s0">if </span><span class="s3">'start_index' </span><span class="s0">not in </span><span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">:</span>
+    <span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">start_index </span><span class="s2">= </span><span class="s4">1</span>
+<span class="s0">if </span><span class="s3">'current_query' </span><span class="s0">not in </span><span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">:</span>
+    <span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">current_query </span><span class="s2">= </span><span class="s3">&quot;&quot;</span>
+
+<span class="s1">col1</span><span class="s2">, </span><span class="s1">col2 </span><span class="s2">= </span><span class="s1">st</span><span class="s2">.</span><span class="s1">columns</span><span class="s2">([</span><span class="s4">1</span><span class="s2">, </span><span class="s4">2</span><span class="s2">])</span>
+
+<span class="s0">with </span><span class="s1">col1</span><span class="s2">:</span>
+    <span class="s1">categories </span><span class="s2">= [</span><span class="s3">'경제'</span><span class="s2">, </span><span class="s3">'증권'</span><span class="s2">, </span><span class="s3">'부동산'</span><span class="s2">, </span><span class="s3">'IT/과학'</span><span class="s2">, </span><span class="s3">'사회'</span><span class="s2">, </span><span class="s3">'정치'</span><span class="s2">, </span><span class="s3">'생활/문화'</span><span class="s2">, </span><span class="s3">'세계'</span><span class="s2">, </span><span class="s3">'연예'</span><span class="s2">, </span><span class="s3">'스포츠'</span><span class="s2">]</span>
+    <span class="s1">selected_category </span><span class="s2">= </span><span class="s1">st</span><span class="s2">.</span><span class="s1">radio</span><span class="s2">(</span><span class="s3">&quot;카테고리 선택&quot;</span><span class="s2">, </span><span class="s1">categories</span><span class="s2">)</span>
+
+<span class="s0">with </span><span class="s1">col2</span><span class="s2">:</span>
+    <span class="s1">custom_keyword </span><span class="s2">= </span><span class="s1">st</span><span class="s2">.</span><span class="s1">text_input</span><span class="s2">(</span><span class="s3">&quot;🔍 관심 키워드 직접 입력 (입력 시 카테고리 무시)&quot;</span><span class="s2">, </span><span class="s1">placeholder</span><span class="s2">=</span><span class="s3">&quot;예: 비트코인, 인공지능&quot;</span><span class="s2">)</span>
+
+<span class="s1">final_query </span><span class="s2">= </span><span class="s1">custom_keyword </span><span class="s0">if </span><span class="s1">custom_keyword </span><span class="s0">else </span><span class="s1">selected_category</span>
+
+<span class="s0">if </span><span class="s1">final_query </span><span class="s2">!= </span><span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">current_query</span><span class="s2">:</span>
+    <span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">current_query </span><span class="s2">= </span><span class="s1">final_query</span>
+    <span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">start_index </span><span class="s2">= </span><span class="s4">1</span>
+
+<span class="s0">if </span><span class="s1">st</span><span class="s2">.</span><span class="s1">button</span><span class="s2">(</span><span class="s3">&quot;🔄 다른 뉴스 보기 (새로고침)&quot;</span><span class="s2">):</span>
+    <span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">start_index </span><span class="s2">+= </span><span class="s4">3</span>
+
+<span class="s0">if </span><span class="s1">final_query</span><span class="s2">:</span>
+    <span class="s1">st</span><span class="s2">.</span><span class="s1">subheader</span><span class="s2">(</span><span class="s3">f&quot;📢 '</span><span class="s0">{</span><span class="s1">final_query</span><span class="s0">}</span><span class="s3">' 관련 뉴스 (Page </span><span class="s0">{</span><span class="s2">((</span><span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">start_index </span><span class="s2">- </span><span class="s4">1</span><span class="s2">) // </span><span class="s4">3</span><span class="s2">) + </span><span class="s4">1</span><span class="s0">}</span><span class="s3">)&quot;</span><span class="s2">)</span>
+
+    <span class="s1">progress_text </span><span class="s2">= </span><span class="s3">&quot;뉴스를 찾아 읽고 요약 중입니다...&quot;</span>
+    <span class="s1">my_bar </span><span class="s2">= </span><span class="s1">st</span><span class="s2">.</span><span class="s1">progress</span><span class="s2">(</span><span class="s4">0</span><span class="s2">, </span><span class="s1">text</span><span class="s2">=</span><span class="s1">progress_text</span><span class="s2">)</span>
+
+    <span class="s0">try</span><span class="s2">:</span>
+        <span class="s1">query </span><span class="s2">= </span><span class="s1">urllib</span><span class="s2">.</span><span class="s1">parse</span><span class="s2">.</span><span class="s1">quote</span><span class="s2">(</span><span class="s1">final_query</span><span class="s2">)</span>
+        <span class="s1">display </span><span class="s2">= </span><span class="s4">3</span>
+        <span class="s1">start </span><span class="s2">= </span><span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">start_index</span>
+
+        <span class="s1">url </span><span class="s2">= </span><span class="s3">f&quot;https://openapi.naver.com/v1/search/news.json?query=</span><span class="s0">{</span><span class="s1">query</span><span class="s0">}</span><span class="s3">&amp;display=</span><span class="s0">{</span><span class="s1">display</span><span class="s0">}</span><span class="s3">&amp;start=</span><span class="s0">{</span><span class="s1">start</span><span class="s0">}</span><span class="s3">&amp;sort=date&quot;</span>
+
+        <span class="s1">request </span><span class="s2">= </span><span class="s1">urllib</span><span class="s2">.</span><span class="s1">request</span><span class="s2">.</span><span class="s1">Request</span><span class="s2">(</span><span class="s1">url</span><span class="s2">)</span>
+        <span class="s1">request</span><span class="s2">.</span><span class="s1">add_header</span><span class="s2">(</span><span class="s3">&quot;X-Naver-Client-Id&quot;</span><span class="s2">, </span><span class="s1">NAVER_CLIENT_ID</span><span class="s2">)</span>
+        <span class="s1">request</span><span class="s2">.</span><span class="s1">add_header</span><span class="s2">(</span><span class="s3">&quot;X-Naver-Client-Secret&quot;</span><span class="s2">, </span><span class="s1">NAVER_CLIENT_SECRET</span><span class="s2">)</span>
+
+        <span class="s1">response </span><span class="s2">= </span><span class="s1">urllib</span><span class="s2">.</span><span class="s1">request</span><span class="s2">.</span><span class="s1">urlopen</span><span class="s2">(</span><span class="s1">request</span><span class="s2">)</span>
+        <span class="s1">rescode </span><span class="s2">= </span><span class="s1">response</span><span class="s2">.</span><span class="s1">getcode</span><span class="s2">()</span>
+
+        <span class="s0">if </span><span class="s1">rescode </span><span class="s2">== </span><span class="s4">200</span><span class="s2">:</span>
+            <span class="s1">response_body </span><span class="s2">= </span><span class="s1">response</span><span class="s2">.</span><span class="s1">read</span><span class="s2">()</span>
+            <span class="s1">response_dict </span><span class="s2">= </span><span class="s1">json</span><span class="s2">.</span><span class="s1">loads</span><span class="s2">(</span><span class="s1">response_body</span><span class="s2">.</span><span class="s1">decode</span><span class="s2">(</span><span class="s3">'utf-8'</span><span class="s2">))</span>
+            <span class="s1">items </span><span class="s2">= </span><span class="s1">response_dict</span><span class="s2">.</span><span class="s1">get</span><span class="s2">(</span><span class="s3">'items'</span><span class="s2">, [])</span>
+
+            <span class="s0">if </span><span class="s1">items</span><span class="s2">:</span>
+                <span class="s0">for </span><span class="s1">i</span><span class="s2">, </span><span class="s1">item </span><span class="s0">in </span><span class="s1">enumerate</span><span class="s2">(</span><span class="s1">items</span><span class="s2">):</span>
+                    <span class="s1">my_bar</span><span class="s2">.</span><span class="s1">progress</span><span class="s2">((</span><span class="s1">i </span><span class="s2">+ </span><span class="s4">1</span><span class="s2">) / </span><span class="s1">len</span><span class="s2">(</span><span class="s1">items</span><span class="s2">), </span><span class="s1">text</span><span class="s2">=</span><span class="s3">f&quot;기사 </span><span class="s0">{</span><span class="s1">i </span><span class="s2">+ </span><span class="s4">1</span><span class="s0">} </span><span class="s3">/ </span><span class="s0">{</span><span class="s1">display</span><span class="s0">} </span><span class="s3">분석 중...&quot;</span><span class="s2">)</span>
+
+                    <span class="s1">remove_tag </span><span class="s2">= </span><span class="s1">re</span><span class="s2">.</span><span class="s1">compile</span><span class="s2">(</span><span class="s3">'&lt;.*?&gt;'</span><span class="s2">)</span>
+                    <span class="s1">title </span><span class="s2">= </span><span class="s1">re</span><span class="s2">.</span><span class="s1">sub</span><span class="s2">(</span><span class="s1">remove_tag</span><span class="s2">, </span><span class="s3">''</span><span class="s2">, </span><span class="s1">item</span><span class="s2">.</span><span class="s1">get</span><span class="s2">(</span><span class="s3">'title'</span><span class="s2">, </span><span class="s3">''</span><span class="s2">))</span>
+                    <span class="s1">link </span><span class="s2">= </span><span class="s1">item</span><span class="s2">.</span><span class="s1">get</span><span class="s2">(</span><span class="s3">'link'</span><span class="s2">, </span><span class="s3">''</span><span class="s2">)</span>
+
+                    <span class="s1">full_content </span><span class="s2">= </span><span class="s1">get_any_news_content</span><span class="s2">(</span><span class="s1">link</span><span class="s2">)</span>
+
+                    <span class="s0">if </span><span class="s1">full_content</span><span class="s2">:</span>
+                        <span class="s1">target_text </span><span class="s2">= </span><span class="s1">full_content</span>
+                        <span class="s1">domain </span><span class="s2">= </span><span class="s1">link</span><span class="s2">.</span><span class="s1">split</span><span class="s2">(</span><span class="s3">'/'</span><span class="s2">)[</span><span class="s4">2</span><span class="s2">] </span><span class="s0">if </span><span class="s1">len</span><span class="s2">(</span><span class="s1">link</span><span class="s2">.</span><span class="s1">split</span><span class="s2">(</span><span class="s3">'/'</span><span class="s2">)) &gt; </span><span class="s4">2 </span><span class="s0">else </span><span class="s3">&quot;Web&quot;</span>
+                        <span class="s1">source_type </span><span class="s2">= </span><span class="s3">f&quot;🟢 </span><span class="s0">{</span><span class="s1">domain</span><span class="s0">} </span><span class="s3">원문 분석&quot;</span>
+                    <span class="s0">else</span><span class="s2">:</span>
+                        <span class="s1">target_text </span><span class="s2">= </span><span class="s1">re</span><span class="s2">.</span><span class="s1">sub</span><span class="s2">(</span><span class="s1">remove_tag</span><span class="s2">, </span><span class="s3">''</span><span class="s2">, </span><span class="s1">item</span><span class="s2">.</span><span class="s1">get</span><span class="s2">(</span><span class="s3">'description'</span><span class="s2">, </span><span class="s3">''</span><span class="s2">))</span>
+                        <span class="s1">source_type </span><span class="s2">= </span><span class="s3">&quot;🟡 요약문 분석 (접근 불가)&quot;</span>
+
+                    <span class="s1">summary </span><span class="s2">= </span><span class="s1">summarize_with_gemini</span><span class="s2">(</span><span class="s1">target_text</span><span class="s2">, </span><span class="s1">title</span><span class="s2">)</span>
+
+                    <span class="s0">with </span><span class="s1">st</span><span class="s2">.</span><span class="s1">container</span><span class="s2">(</span><span class="s1">border</span><span class="s2">=</span><span class="s0">True</span><span class="s2">):</span>
+                        <span class="s1">st</span><span class="s2">.</span><span class="s1">markdown</span><span class="s2">(</span><span class="s3">f&quot;### </span><span class="s0">{</span><span class="s1">title</span><span class="s0">}</span><span class="s3">&quot;</span><span class="s2">)</span>
+                        <span class="s1">st</span><span class="s2">.</span><span class="s1">caption</span><span class="s2">(</span><span class="s3">f&quot;</span><span class="s0">{</span><span class="s1">source_type</span><span class="s0">} </span><span class="s3">| [원문 링크](</span><span class="s0">{</span><span class="s1">link</span><span class="s0">}</span><span class="s3">)&quot;</span><span class="s2">)</span>
+                        <span class="s1">st</span><span class="s2">.</span><span class="s1">markdown</span><span class="s2">(</span><span class="s1">summary</span><span class="s2">)</span>
+
+                <span class="s1">my_bar</span><span class="s2">.</span><span class="s1">empty</span><span class="s2">()</span>
+
+            <span class="s0">else</span><span class="s2">:</span>
+                <span class="s1">st</span><span class="s2">.</span><span class="s1">warning</span><span class="s2">(</span><span class="s3">&quot;더 이상 표시할 뉴스가 없습니다.&quot;</span><span class="s2">)</span>
+                <span class="s0">if </span><span class="s1">st</span><span class="s2">.</span><span class="s1">button</span><span class="s2">(</span><span class="s3">&quot;처음으로 돌아가기&quot;</span><span class="s2">):</span>
+                    <span class="s1">st</span><span class="s2">.</span><span class="s1">session_state</span><span class="s2">.</span><span class="s1">start_index </span><span class="s2">= </span><span class="s4">1</span>
+                    <span class="s1">st</span><span class="s2">.</span><span class="s1">rerun</span><span class="s2">()</span>
+        <span class="s0">else</span><span class="s2">:</span>
+            <span class="s1">st</span><span class="s2">.</span><span class="s1">error</span><span class="s2">(</span><span class="s3">f&quot;네이버 API 오류: </span><span class="s0">{</span><span class="s1">rescode</span><span class="s0">}</span><span class="s3">&quot;</span><span class="s2">)</span>
+
+    <span class="s0">except </span><span class="s1">Exception </span><span class="s0">as </span><span class="s1">e</span><span class="s2">:</span>
+        <span class="s1">st</span><span class="s2">.</span><span class="s1">error</span><span class="s2">(</span><span class="s3">f&quot;에러 발생: </span><span class="s0">{</span><span class="s1">e</span><span class="s0">}</span><span class="s3">&quot;</span><span class="s2">)</span></pre>
+</body>
+</html>
